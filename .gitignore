@@ -1,0 +1,14 @@
+target/
+!.mvn/wrapper/maven-wrapper.jar
+.idea/
+*.iml
+*.log
+logs/
+.vscode/
+.env
+data/
+secrets/
+*firebase-adminsdk*.json
+firebase-service-account.json
+
+

@@ -1,0 +1,8 @@
+package com.delivery.user.dto;
+
+import com.delivery.user.model.Role;
+import jakarta.validation.constraints.NotNull;
+
+public record UpdateRoleRequest(@NotNull Role role) {
+}
+

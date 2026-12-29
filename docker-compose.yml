@@ -1,0 +1,91 @@
+# Fixed project ID: container, network and volume names never depend on the folder name,
+# so this stack can never collide with the other app's stack (project "app", DB data in app/data/postgres).
+name: delivery-api
+
+services:
+
+  delivery-db:
+    image: postgres:15
+    container_name: delivery-api-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USERNAME:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+      POSTGRES_DB: ${DB_NAME:-delivery}
+      # Sub-folder of the mount so Postgres owns it (avoids permission issues on bind mounts)
+      PGDATA: /var/lib/postgresql/data/pgdata
+      TZ: Asia/Kolkata
+      PGTZ: Asia/Kolkata
+    # Only bound to localhost on the host (avoids clashing with the existing app's 5432)
+    ports:
+      - "127.0.0.1:${DB_HOST_PORT:-5434}:5432"
+    labels:
+      com.delivery.data-id: delivery-api-db
+    volumes:
+      # This project's OWN data folder (never app/data/postgres of the other app).
+      # Override with DELIVERY_DB_DATA_DIR in .env if needed.
+      - ${DELIVERY_DB_DATA_DIR:-./data/delivery-api-postgres}:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-postgres} -d ${DB_NAME:-delivery}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - delivery-network
+
+  delivery-app:
+    build: .
+    image: delivery-api:latest
+    container_name: delivery-api-app
+    restart: unless-stopped
+    depends_on:
+      delivery-db:
+        condition: service_healthy
+    environment:
+      TZ: Asia/Kolkata
+      # "delivery-db" is the service name (DNS name inside delivery-api-network)
+      DB_URL: jdbc:postgresql://delivery-db:5432/${DB_NAME:-delivery}
+      DB_USERNAME: ${DB_USERNAME:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      JWT_SECRET: ${JWT_SECRET}
+      REFRESH_COOKIE_SECURE: ${REFRESH_COOKIE_SECURE:-false}
+      MSG91_AUTH_KEY: ${MSG91_AUTH_KEY}
+      MSG91_TOKEN_AUTH: ${MSG91_TOKEN_AUTH}
+      MSG91_WIDGET_ID: ${MSG91_WIDGET_ID}
+      # Order e-mails via MSG91 Email (customer + admin) - provide via .env
+      MSG91_EMAIL_ENABLED: ${MSG91_EMAIL_ENABLED:-true}
+      MSG91_EMAIL_DOMAIN: ${MSG91_EMAIL_DOMAIN:-}
+      MSG91_EMAIL_FROM: ${MSG91_EMAIL_FROM:-}
+      MSG91_EMAIL_FROM_NAME: ${MSG91_EMAIL_FROM_NAME:-Delivery Customer Care}
+      MSG91_EMAIL_TEMPLATE_ORDER_STATUS: ${MSG91_EMAIL_TEMPLATE_ORDER_STATUS:-order_status_update}
+      MSG91_EMAIL_TEMPLATE_ORDER_DELIVERED: ${MSG91_EMAIL_TEMPLATE_ORDER_DELIVERED:-order_delivered}
+      MSG91_EMAIL_TEMPLATE_ADMIN_ORDER_STATUS: ${MSG91_EMAIL_TEMPLATE_ADMIN_ORDER_STATUS:-}
+      MSG91_EMAIL_TEMPLATE_ADMIN_ORDER_DELIVERED: ${MSG91_EMAIL_TEMPLATE_ADMIN_ORDER_DELIVERED:-}
+      ADMIN_NOTIFICATION_EMAILS: ${ADMIN_NOTIFICATION_EMAILS:-}
+      # Cloudinary (images and KYC documents) - provide via .env, never commit real keys
+      CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME}
+      CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY}
+      CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET}
+      CLOUDINARY_FOLDER: ${CLOUDINARY_FOLDER:-delivery}
+      # Razorpay (online payments) - provide via .env, never commit real keys
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
+      RAZORPAY_MERCHANT_NAME: ${RAZORPAY_MERCHANT_NAME:-Delivery}
+      # Push notifications (Firebase Cloud Messaging) - service-account JSON mounted read-only below
+      FIREBASE_ENABLED: ${FIREBASE_ENABLED:-false}
+      FIREBASE_SERVICE_ACCOUNT_FILE: ${FIREBASE_SERVICE_ACCOUNT_FILE:-file:/run/secrets/firebase-service-account.json}
+    ports:
+      - "${APP_HOST_PORT:-8081}:8080"
+    volumes:
+      - ./logs:/app/logs
+      # place the Firebase service-account JSON at ./secrets/firebase-service-account.json (never commit it)
+      - ./secrets:/run/secrets:ro
+    networks:
+      - delivery-network
+
+networks:
+  delivery-network:
+    name: delivery-api-network
+    driver: bridge
+
