@@ -5,7 +5,6 @@ target/
 *.log
 logs/
 .vscode/
-.env
 data/
 secrets/
 *firebase-adminsdk*.json
