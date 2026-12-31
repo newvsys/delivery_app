@@ -30,6 +30,10 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+
+    # PostgreSQL memory protection
+    mem_limit: 180m
+
     networks:
       - delivery-network
 
@@ -43,7 +47,11 @@ services:
         condition: service_healthy
     environment:
       TZ: Asia/Kolkata
-      # "delivery-db" is the service name (DNS name inside delivery-api-network)
+
+      # Java memory optimization
+      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx256m -XX:MaxMetaspaceSize=128m -XX:ReservedCodeCacheSize=48m -XX:+UseSerialGC"
+
+      # PostgreSQL
       DB_URL: jdbc:postgresql://delivery-db.:5432/${DB_NAME:-delivery}
       DB_USERNAME: ${DB_USERNAME:-postgres}
       DB_PASSWORD: ${DB_PASSWORD:-postgres}
@@ -81,6 +89,10 @@ services:
       - ./logs:/app/logs
       # place the Firebase service-account JSON at ./secrets/firebase-service-account.json (never commit it)
       - ./secrets:/run/secrets:ro
+
+    # Application memory protection
+    mem_limit: 450m
+
     networks:
       - delivery-network
 
